@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+// Onde — Producer Lifecycle Events (T14, prompt 03.04).
+//
+// These messages are the canonical payload schemas for events on the
+// reserved /lifecycle/{producerId} chain. The chain itself uses the same
+// hash-chain primitives as a data chain — the lifecycle envelope is just
+// what goes into OndeEvent.payload bytes for events on that chain.
+//
+// Lifecycle events are AUTHORITATIVE. The OndeEvent.signature field at
+// the envelope level signs the whole event including this payload, so a
+// single primary signature already authenticates the lifecycle action.
+// The optional counter_signature in the envelope is a second signature
+// (typically an ops-team key) for regulated decommissioning paths
+// (T14 §23.2). The transferred-event payload carries a third signature
+// inside the proto — the new key signing over the producer_id +
+// fingerprint of the new key — proving control of the new keypair.
+//
+// .owp persisted: a verifier reading the lifecycle chain on a future
+// witness must be able to interpret these payloads byte-for-byte. Field
+// numbers therefore follow the same evolution rules as OndeEventProto
+// (see docs/proto-evolution.md): reserved 100..127 on every message,
+// and additions go in the cheap range 9..99 when needed.
+
+package io.onde.protocol.lifecycle;
+
+option java_package = "io.onde.protocol.lifecycle.proto";
+option java_multiple_files = true;
+option java_outer_classname = "LifecycleEventProto";
+
+// Envelope payload for any lifecycle event. Exactly one variant in the
+// oneof is set per event. The counter_signature is optional and applies
+// to whichever variant is set.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message LifecycleEvent {
+    oneof event {
+        ProducerSuspended      suspended      = 1;
+        ProducerResumed        resumed        = 2;
+        ProducerDecommissioned decommissioned = 3;
+        ProducerTransferred    transferred    = 4;
+    }
+    bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
+    reserved 100 to 127;
+}
+
+// Reasons used in suspended / decommissioned events. The string is
+// free-form (so operators can add custom reasons without bumping the
+// proto), but these constants document the canonical values.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ProducerSuspended {
+    string producer_id        = 1;
+    string reason             = 2;  // e.g. "MAINTENANCE", "INCIDENT_INVESTIGATION"
+    int64  expected_resume_at = 3;  // millis since epoch; 0 = unknown
+    bytes  last_event_hash    = 4;  // 32 bytes — head of the data chain at suspend time
+    reserved 100 to 127;
+}
+
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ProducerResumed {
+    string producer_id   = 1;
+    int64  resumed_at    = 2;  // millis since epoch
+    reserved 100 to 127;
+}
+
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ProducerDecommissioned {
+    string producer_id            = 1;
+    string reason                 = 2;  // e.g. "SERVICE_RETIRED", "SUDDEN_FAILURE"
+    bytes  last_event_hash        = 3;  // 32 bytes — final head of the data chain
+    string final_snapshot_id      = 4;  // optional — snapshot covering up to last_event_hash
+    string successor_producer_id  = 5;  // optional — pointer to the replacement producer
+    reserved 100 to 127;
+}
+
+// Ownership transfer. The OndeEvent envelope carries the OLD key's
+// signature (because the writer is still the old producer). The new
+// key signs over (producer_id, new_producer_key_fingerprint) and the
+// signature lives inside this payload so verifiers can confirm both
+// halves of the dual-signature contract.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ProducerTransferred {
+    string producer_id                  = 1;
+    bytes  old_producer_key_fingerprint = 2;  // 32 bytes — SHA-256 of old DER public key
+    bytes  new_producer_key             = 3;  // DER-encoded new public key
+    bytes  new_key_signature            = 4;  // ECDSA sig by NEW key over the canonical preimage
+    reserved 100 to 127;
+}

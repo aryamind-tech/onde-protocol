@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+// Onde — SchemaEvent payload (T26, prompt 04.01).
+//
+// A SchemaEvent is a single chain entry in the reserved schemas/<producerId>
+// chain. Its `payload` field encodes a SchemaEvent with the producer's full
+// FileDescriptorProto bytes — the consumer fetches by schema_hash and uses
+// these bytes (via Descriptors.FileDescriptor.buildFrom) to dynamically
+// decode any data-chain payload that references this schema_hash.
+//
+// Wire layout of the payload bytes:
+//   4 bytes : magic = "OSP1" (SchemaEventCodec.MAGIC) — distinguishes a
+//             schema event from a regular event payload, the same trick
+//             CompoundPayload uses with "OCP1" (T22, docs/proto-evolution.md).
+//   N bytes : protobuf-serialised SchemaEvent below
+//
+// Identity: schema_hash = SHA-256(proto_bytes || 0x00 || big-endian uint64(version))
+// — see SchemaEventCodec.computeSchemaHash. The 0x00 separator prevents a
+// length-extension trick where a different (proto_bytes, version) split
+// could collide on the same hash.
+//
+// .owp persisted: same rules as OndeEventProto. Field numbers are
+// append-only; reserved 100..127 documents the cheap-vs-expensive split.
+// See docs/proto-evolution.md.
+
+package io.onde.protocol.schema;
+
+option java_package = "io.onde.protocol.schema.proto";
+option java_multiple_files = true;
+option java_outer_classname = "SchemaEventProto";
+
+// One published schema version.
+//
+// `proto_bytes` carries the binary FileDescriptorProto for one .proto file —
+// the form produced by `protoc --descriptor_set_out` (one entry of a
+// FileDescriptorSet). At runtime, the consumer parses these bytes via
+// DescriptorProtos.FileDescriptorProto.parseFrom + Descriptors.FileDescriptor
+// .buildFrom, then decodes data-chain payloads via DynamicMessage.
+//
+// `name` is the human-readable type tag (e.g. "payment.processed.v1") —
+// useful for operators and dashboards but NOT load-bearing: identity is the
+// schema_hash. A version rename does not change the schema_hash.
+//
+// `version` is monotonic per producer — strictly increasing across
+// publish() calls. SchemaEvolutionValidator rejects publishes whose
+// version is not strictly greater than the previous version on the chain.
+//
+// `previous_version_hash` is the schema_hash of the predecessor schema on
+// this chain, or empty for the first version. Provides a fast structural
+// link between successive versions without rewalking the entire schemas
+// chain — useful for evolution-rule audits.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message SchemaEvent {
+    string name                  = 1;
+    bytes  proto_bytes           = 2;
+    int64  version               = 3;
+    bytes  previous_version_hash = 4;
+    reserved 100 to 127;
+}

@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+// Onde — CompoundEvent payload (T22, prompt 03.05).
+//
+// A CompoundEvent is a single chain entry whose `payload` field encodes a
+// CompoundPayload — N sub-events bundled atomically. The chain itself stays
+// linear: one OndeEvent, one CAS, one append. The sub-events are recorded
+// inside the payload, integrity-protected by the merkle root which sits in
+// the same payload bytes (so changing any sub-event byte changes the
+// compound's payload bytes, which changes its hash preimage, which the
+// ChainVerifier recomputes from the persisted bytes — invariants I2 and I5
+// extend to compounds without any new chain semantics).
+//
+// Wire layout of the payload bytes:
+//   4 bytes : magic = "OCP1" (CompoundEventCodec.MAGIC)
+//   N bytes : protobuf-serialised CompoundPayload below
+//
+// The magic prefix is the consumer's unambiguous "this OndeEvent's payload
+// is a compound" signal — proto3 messages would happily parse arbitrary
+// bytes (unknown fields are silently kept), so a magic guard is needed.
+//
+// .owp persisted: same rules as OndeEventProto. Field numbers are
+// append-only; reserved 100..127 documents the cheap-vs-expensive split.
+// See docs/proto-evolution.md.
+
+package io.onde.protocol.compound;
+
+option java_package = "io.onde.protocol.compound.proto";
+option java_multiple_files = true;
+option java_outer_classname = "CompoundEventProto";
+
+// Top-level container. Sub-events are listed in insertion order; the
+// merkle root is over those sub-events' sub_hash values.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message CompoundPayload {
+    bytes              merkle_root = 1;  // 32 bytes — root of sub-event merkle tree
+    repeated SubEvent  sub_events  = 2;
+    reserved 100 to 127;
+}
+
+// One unit of work inside a compound. {event_type, payload} are the
+// application-meaningful pair; sub_hash is SHA-256(event_type-bytes ||
+// payload) and is what the merkle tree's leaves are built from.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message SubEvent {
+    string event_type   = 1;
+    bytes  payload      = 2;
+    bytes  sub_hash     = 3;  // 32 bytes
+    reserved 100 to 127;
+}

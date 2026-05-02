@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+// Onde — TagEvent payload (T17, prompt 04.02).
+//
+// A TagEvent is a single chain entry in the reserved tags/<producerId>
+// chain. It names a significant point in history — year-end-2025, audit
+// completions, policy changes — and cryptographically pins the (chain,
+// hash) pair via the parent OndeEvent's signature. Tags are immutable
+// once written: a "rename" or "correction" must publish a NEW tag.
+//
+// Wire layout of the payload bytes:
+//   4 bytes : magic = "OTC1" (TagEventCodec.MAGIC) — distinguishes a
+//             tag-created payload from a regular event payload, the
+//             same trick CompoundPayload ("OCP1") and SchemaEvent
+//             ("OSP1") use (T22, T26).
+//   N bytes : protobuf-serialised TagEvent below
+//
+// .owp persisted: same rules as OndeEventProto. Field numbers are
+// append-only; reserved 100..127 documents the cheap-vs-expensive split.
+// See docs/proto-evolution.md.
+
+package io.onde.protocol.tag;
+
+option java_package = "io.onde.protocol.tag.proto";
+option java_multiple_files = true;
+option java_outer_classname = "TagEventProto";
+
+// One created tag.
+//
+// `name` is the operator-meaningful tag — e.g. "year-end-2025",
+// "soc2-q3-2026". Validation lives in TagName: ≤64 characters,
+// alphanumeric + dashes, no leading/trailing dash. Names must be unique
+// per producer; the registry rejects duplicates at create time.
+//
+// `target_chain` is the producerId of the chain this tag points at —
+// usually the tagger's own data chain, occasionally a different
+// producer's chain (e.g. compliance tagging payments).
+//
+// `target_hash` is the 32-byte SHA-256 EventHash of the tagged event.
+//
+// `note` is an optional human description — a free-form string. Capped
+// at NOTE_MAX_BYTES inside the codec to bound payload size.
+//
+// `signed_by` is the 32-byte SHA-256 fingerprint of the tagger's
+// producer key — same fingerprint that already lives on the parent
+// OndeEvent (T28 §19.2). Recorded on the TagEvent for fast operator
+// inspection without cracking the OndeEvent envelope; the authoritative
+// signature is still the parent OndeEvent's producer_signature.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message TagEvent {
+    string name         = 1;
+    string target_chain = 2;
+    bytes  target_hash  = 3;  // 32 bytes
+    string note         = 4;  // optional
+    bytes  signed_by    = 5;  // 32 bytes
+    reserved 100 to 127;
+}

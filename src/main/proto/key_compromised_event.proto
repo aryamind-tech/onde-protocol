@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+// Onde — KeyCompromisedEvent payload (T19, prompt 04.03).
+//
+// A KeyCompromisedEvent is a single chain entry in the reserved
+// compromise/<producerId> chain. It declares that a producer's private
+// key was compromised between two HLCs — events signed by that key
+// inside the window become AUTHENTICITY_UNVERIFIED in any .owp proof
+// that overlaps the window. Chain integrity is unaffected: the SHA-256
+// hash chain still proves ordering and tamper-evidence; only authenticity
+// (i.e. "the named producer actually emitted this event") weakens.
+//
+// Wire layout of the payload bytes:
+//   4 bytes : magic = "OKC1" (KeyCompromiseEventCodec.MAGIC) — distinguishes
+//             a key-compromised payload from a regular event payload, the
+//             same trick CompoundPayload ("OCP1"), SchemaEvent ("OSP1"),
+//             and TagEvent ("OTC1") use.
+//   N bytes : protobuf-serialised KeyCompromisedEvent below
+//
+// Authority: per spec T19, a key.compromised event must be either
+// (a) self-reported by the producer (using a new, replacement key — the
+// compromised key cannot reliably sign anything any more) or (b) reported
+// by a designated authority (e.g. a security-team key). Either way the
+// reporting entity's fingerprint goes into reported_by, and the OndeEvent
+// envelope carries the corresponding ECDSA signature. The KeyCompromiseRegistry
+// validates that reported_by matches the OndeEvent's producer_key_fingerprint
+// at append time so the chain entry's signature unambiguously attributes
+// the declaration to the reporter.
+//
+// .owp persisted: same rules as OndeEventProto. Field numbers are
+// append-only; reserved 100..127 documents the cheap-vs-expensive split.
+// See docs/proto-evolution.md.
+
+package io.onde.protocol.compromise;
+
+option java_package = "io.onde.protocol.compromise.proto";
+option java_multiple_files = true;
+option java_outer_classname = "KeyCompromisedEventProto";
+
+// One declared key compromise.
+//
+// `compromised_key_fingerprint` is the 32-byte SHA-256 fingerprint of the
+// DER SubjectPublicKeyInfo of the compromised public key — same encoding
+// the OndeEvent envelope uses for producer_key_fingerprint (T28 §19.2).
+// Events whose envelope-level fingerprint equals this value AND whose HLC
+// falls in the [suspected_from, suspected_until] window are flagged in
+// generated proofs.
+//
+// `suspected_from` and `suspected_until` are inclusive HLC bounds (encoded
+// as the 64-bit packed HLC layout from HybridLogicalClock.encode). Both
+// boundary points themselves are considered inside the window. A zero
+// value for `suspected_from` means "from the start of the chain" — useful
+// when the producer has been compromised since first issuance and cannot
+// pinpoint a clean range.
+//
+// `reported_by` is the 32-byte fingerprint of the entity declaring the
+// compromise — either the producer itself (using a fresh keypair) or a
+// designated authority. The KeyCompromiseRegistry rejects appends whose
+// reported_by does not match the OndeEvent envelope's producer_key_fingerprint,
+// so the chain signature unambiguously attributes the declaration.
+//
+// `replacement_key_fingerprint` is the 32-byte fingerprint of the new
+// keypair the producer has rotated to. Required and must differ from
+// compromised_key_fingerprint — declaring a key compromised AND naming
+// it as its own replacement is nonsense and is rejected at encode time.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message KeyCompromisedEvent {
+    bytes  compromised_key_fingerprint = 1;  // 32 bytes
+    int64  suspected_from              = 2;  // packed HLC, inclusive
+    int64  suspected_until             = 3;  // packed HLC, inclusive
+    bytes  reported_by                 = 4;  // 32 bytes
+    bytes  replacement_key_fingerprint = 5;  // 32 bytes; must differ from compromised
+    reserved 100 to 127;
+}
