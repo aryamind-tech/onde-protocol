@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+// Onde — Content reference (PM.01 dual payload mode, spec v2.4).
+//
+// A ContentRef is the payload of a "by-reference" event. The producer
+// records a fact about content stored elsewhere (S3, customer DB,
+// document store, IPFS, etc.) instead of carrying the content inline.
+//
+// Wire layout of the OndeEvent.payload bytes for a by-reference event:
+//   4 bytes : magic = "OCR1" (ContentRefCodec.MAGIC)
+//   N bytes : protobuf-serialised ContentRef below
+//
+// The magic prefix is the unambiguous "this event references external
+// content" signal — proto3 silently accepts unknown fields, so a guard
+// is required.
+//
+// Mode disambiguation: a by-reference event MUST carry the well-known
+// ContentRef schema_hash (see ContentRefSchema.SCHEMA_HASH). Verifiers
+// that observe this schema_hash interpret payload bytes as ContentRef.
+// Because schema_hash is in the canonical preimage and bound by the
+// producer's signature, an attacker cannot flip an inline event into
+// a by-reference event without invalidating the signature.
+//
+// Cryptographic binding: the OndeEvent's chain hash already covers
+// the canonical encoding of payload bytes. For by-reference events
+// that means the URI, the content hash, the size, and the content
+// type are all chain-bound — modifying any of them after-the-fact
+// is detectable.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+
+package io.onde.protocol.content;
+
+option java_package = "io.onde.protocol.content.proto";
+option java_multiple_files = true;
+option java_outer_classname = "ContentRefProto";
+
+// Top-level reference to externally-stored content. All fields except
+// `content_type` are required for a well-formed ref; the producer SDK
+// validates and the verifier rejects refs missing required fields.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ContentRef {
+    // Content URI. Schemes recognised by the bundled resolvers:
+    //   file://   — local filesystem (test/dev)
+    //   http://, https://  — HTTP fetch
+    //   s3://     — AWS S3 / S3-compatible
+    // Other schemes (gs://, azblob://, ipfs://, custom internal URIs)
+    // are pluggable via ContentResolver SPI in onde-verify.
+    string uri = 1;
+
+    // SHA-256 of the referenced content. Always 32 bytes. The verifier
+    // recomputes this against the resolved bytes during full
+    // verification; mismatch is a referential integrity break.
+    bytes content_hash = 2;
+
+    // Size in bytes. Sanity check during fetch (resolvers refuse to
+    // download more than this, plus a small safety margin); also lets
+    // consumers decide whether to fetch eagerly or lazily.
+    int64 content_size = 3;
+
+    // MIME type for downstream tooling. Optional but recommended.
+    // Examples: "application/json", "image/png", "application/pdf".
+    string content_type = 4;
+
+    reserved 100 to 127;
+}
