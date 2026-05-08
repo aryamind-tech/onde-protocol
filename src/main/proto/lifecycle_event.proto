@@ -35,10 +35,11 @@ option java_outer_classname = "LifecycleEventProto";
 // .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
 message LifecycleEvent {
     oneof event {
-        ProducerSuspended      suspended      = 1;
-        ProducerResumed        resumed        = 2;
-        ProducerDecommissioned decommissioned = 3;
-        ProducerTransferred    transferred    = 4;
+        ProducerSuspended      suspended         = 1;
+        ProducerResumed        resumed           = 2;
+        ProducerDecommissioned decommissioned    = 3;
+        ProducerTransferred    transferred       = 4;
+        SegmentRotation        segment_rotation  = 5;  // added in 0.2.0 (D43 / 09.06.5)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -87,4 +88,44 @@ message ProducerTransferred {
     bytes  new_producer_key             = 3;  // DER-encoded new public key
     bytes  new_key_signature            = 4;  // ECDSA sig by NEW key over the canonical preimage
     reserved 100 to 127;
+}
+
+// Segment rotation event. Appended to the producer's chain when the active
+// segment seals (time-based per segment.rotation_utc_hour, size-based per
+// segment.max_bytes, manual via CLI, or producer-stop shutdown). The event
+// is itself a chain entry: it carries its own canonical preimage (§3.3
+// of the technical spec) and is signed by the producer's private key like
+// any other event.
+//
+// Verifiers traversing the chain see segment_rotation events as ordinary
+// chain entries; they do not require special handling beyond reading the
+// new schema_hash. SegmentRotation.segment_root is the Merkle root of the
+// segment that just sealed; parent_segment_root is the previous segment's
+// root (or 32 zero bytes for index 0).
+//
+// Added in onde-protocol 0.2.0 per D43 / prompt 09.06.5.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message SegmentRotation {
+    uint64 segment_index        = 1;  // 0-based; 0 = first segment after producer registration
+    bytes  segment_root         = 2;  // 32 bytes — Merkle root of the rotated segment
+    bytes  parent_segment_root  = 3;  // 32 bytes — segment_root of (segment_index - 1); zeros for 0
+    int64  rotation_hlc         = 4;  // HLC at the moment of rotation
+    uint64 leaf_count           = 5;  // event count in the rotated segment
+    RotationTrigger trigger     = 6;  // why rotation fired
+    reserved 100 to 127;
+}
+
+// Why a segment rotation fired. Verifiers MAY surface this to operators
+// for operational diagnostics; it does NOT influence the cryptographic
+// PASS/FAIL outcome.
+//
+// .owp persisted — DO NOT add or remove enum values without an OWP major
+// version bump (per OWP §6.4 unknown-enum-value handling).
+enum RotationTrigger {
+    ROTATION_TRIGGER_UNSPECIFIED = 0;  // protobuf3 requires a 0 default
+    TIME_BASED                   = 1;  // segmentRotationUtcHour reached
+    SIZE_BASED                   = 2;  // segmentMaxBytes exceeded
+    MANUAL                       = 3;  // operator-initiated via CLI
+    PRODUCER_STOP                = 4;  // producer shutdown sealed the segment
 }
