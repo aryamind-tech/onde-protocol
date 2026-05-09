@@ -41,6 +41,7 @@ message LifecycleEvent {
         ProducerTransferred    transferred          = 4;
         SegmentRotation        segment_rotation     = 5;  // added in 0.2.0 (D43 / 09.06.5)
         AggregationPartial     aggregation_partial  = 6;  // added in 0.2.0 (D44.5 / 09.08)
+        IndexEntry             index_entry          = 7;  // added in 0.2.0 (D45.3 / 09.09)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -129,6 +130,38 @@ enum RotationTrigger {
     SIZE_BASED                   = 2;  // segmentMaxBytes exceeded
     MANUAL                       = 3;  // operator-initiated via CLI
     PRODUCER_STOP                = 4;  // producer shutdown sealed the segment
+}
+
+// Index-entry lifecycle event (D45.3, prompt 09.09). Emitted by Onde Store
+// on every primary chain event, into a reserved index/{producer_id} chain
+// (D45.2). One IndexEntry per primary event; carries the fields needed to
+// reconstruct the RocksDB query index (D45.1) deterministically on restart
+// (D45.5). The index chain is itself a normal hash-chained chain — same
+// chain construction, same signatures — so tampering with any entry breaks
+// the chain.
+//
+// primary_event_hash: 32-byte SHA-256 of the primary event being indexed.
+// event_type: free-form domain identifier (e.g. "payment.processed");
+//   indexed by cf_type_time. Bounded to 256 UTF-8 bytes.
+// hlc: HLC of the primary event; indexed by cf_type_time and cf_schema.
+// producer_seq: 0-based monotonic per-producer sequence number; indexed
+//   by cf_seq.
+// schema_hash: 32-byte schema fingerprint of the primary event; indexed
+//   by cf_schema.
+//
+// Added in onde-protocol 0.2.0 per D45.3 / prompt 09.09.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers. Index
+// chains are NOT exported in .owp proofs by default, but auditors can
+// request them; field-number stability is the same contract as any
+// other lifecycle event.
+message IndexEntry {
+    bytes  primary_event_hash = 1;  // 32 bytes — SHA-256 of the indexed primary event
+    string event_type         = 2;  // domain identifier, ≤ 256 UTF-8 bytes
+    int64  hlc                = 3;  // HLC of the primary event (matches §3.3 wire format)
+    uint64 producer_seq       = 4;  // 0-based monotonic per-producer sequence
+    bytes  schema_hash        = 5;  // 32 bytes — schema fingerprint of the primary event
+    reserved 100 to 127;
 }
 
 // Aggregation partial-input event (D44.5, prompt 09.08). Emitted by an
