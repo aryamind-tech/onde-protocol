@@ -26,11 +26,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Wire format for persisting a multi-party {@link OndeEvent} (D49.4). Single-party events
- * (those with {@link MultiPartyMode#NONE}) keep the v3.0.7 {@link OndeEventCodec} encoding —
- * D43.5 byte-identity preserved. The multi-party encoding adds the multi-party preimage block
- * (per {@link HashComputer#preimageMultiParty}) and replaces the single signature with a
- * count-prefixed list of signatures.
+ * Wire format for persisting a multi-party {@link OndeEvent} (D49.4). Single-party events (those
+ * with {@link MultiPartyMode#NONE}) keep the v3.0.7 {@link OndeEventCodec} encoding — D43.5
+ * byte-identity preserved. The multi-party encoding adds the multi-party preimage block (per {@link
+ * HashComputer#preimageMultiParty}) and replaces the single signature with a count-prefixed list of
+ * signatures.
  *
  * <p>Layout:
  *
@@ -48,8 +48,8 @@ import java.util.Objects;
  * <p>Decoding dispatches via the {@code multi_party_indicator} byte that lives at fixed offset
  * {@code 32 + 8 + 32 + 32 = 104} inside the preimage. Callers that need to decode an event whose
  * multi-party-ness is unknown a-priori should peek at byte 104 of the encoded payload — if it is
- * {@code 0x00} OR if the encoded payload doesn't carry an indicator at all (i.e. it was produced
- * by the legacy {@link OndeEventCodec}), use {@link OndeEventCodec#decode(byte[])}; otherwise use
+ * {@code 0x00} OR if the encoded payload doesn't carry an indicator at all (i.e. it was produced by
+ * the legacy {@link OndeEventCodec}), use {@link OndeEventCodec#decode(byte[])}; otherwise use
  * {@link #decode(byte[])}.
  */
 public final class MultiPartyEventCodec {
@@ -89,8 +89,7 @@ public final class MultiPartyEventCodec {
             totalSigBytes += INT_BYTES + s.length;
         }
         ByteBuffer buf =
-                ByteBuffer.allocate(
-                        preimage.length + INT_BYTES + totalSigBytes + EventHash.LENGTH);
+                ByteBuffer.allocate(preimage.length + INT_BYTES + totalSigBytes + EventHash.LENGTH);
         buf.order(ByteOrder.BIG_ENDIAN);
         buf.put(preimage);
         buf.putInt(signatures.size());
@@ -126,8 +125,7 @@ public final class MultiPartyEventCodec {
         }
         List<byte[]> additionalSigners = new ArrayList<>(additionalCount);
         for (int i = 0; i < additionalCount; i++) {
-            additionalSigners.add(
-                    readBytes(buf, HashComputer.PRODUCER_KEY_FINGERPRINT_LENGTH));
+            additionalSigners.add(readBytes(buf, HashComputer.PRODUCER_KEY_FINGERPRINT_LENGTH));
         }
         int thresholdRequired = 0;
         if (mode == MultiPartyMode.THRESHOLD) {
@@ -154,8 +152,7 @@ public final class MultiPartyEventCodec {
         byte[] payload = readBytes(buf, payloadLen);
         int signaturesCount = buf.getInt();
         if (signaturesCount < 1 || signaturesCount > 1 + additionalCount) {
-            throw new IllegalArgumentException(
-                    "Invalid signatures_count: " + signaturesCount);
+            throw new IllegalArgumentException("Invalid signatures_count: " + signaturesCount);
         }
         List<byte[]> signatures = new ArrayList<>(signaturesCount);
         for (int i = 0; i < signaturesCount; i++) {

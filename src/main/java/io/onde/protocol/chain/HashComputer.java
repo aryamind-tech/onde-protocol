@@ -248,12 +248,7 @@ public final class HashComputer {
                                 + thresholdRequired);
             }
             return preimage(
-                    parentHash,
-                    hlc,
-                    schemaHash,
-                    producerKeyFingerprint,
-                    payload,
-                    intendedAfter);
+                    parentHash, hlc, schemaHash, producerKeyFingerprint, payload, intendedAfter);
         }
         Objects.requireNonNull(parentHash, "parentHash");
         Objects.requireNonNull(schemaHash, "schemaHash");

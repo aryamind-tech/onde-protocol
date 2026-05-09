@@ -28,8 +28,8 @@ package io.onde.protocol.event;
 public enum MultiPartyMode {
     /**
      * Single-party event. Exactly one signer ({@code producer_key_fingerprint}), exactly one
-     * signature ({@code producer_signature}). The canonical preimage is the v3.0.7 §3.3 layout
-     * with NO multi-party block at all — byte-identical to legacy events.
+     * signature ({@code producer_signature}). The canonical preimage is the v3.0.7 §3.3 layout with
+     * NO multi-party block at all — byte-identical to legacy events.
      */
     NONE((byte) 0x00),
 
@@ -68,7 +68,6 @@ public enum MultiPartyMode {
             }
         }
         throw new IllegalArgumentException(
-                "Unknown multi_party_indicator byte: 0x"
-                        + String.format("%02x", b & 0xff));
+                "Unknown multi_party_indicator byte: 0x" + String.format("%02x", b & 0xff));
     }
 }

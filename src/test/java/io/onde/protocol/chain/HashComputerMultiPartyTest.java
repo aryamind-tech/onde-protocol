@@ -29,9 +29,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests for {@link HashComputer#preimageMultiParty} and the multi-party preimage extension
- * (D49.3). Critical invariant: D43.5 byte-identity — for {@link MultiPartyMode#NONE} the
- * preimage MUST be byte-identical to the v3.0.7 single-party preimage.
+ * Tests for {@link HashComputer#preimageMultiParty} and the multi-party preimage extension (D49.3).
+ * Critical invariant: D43.5 byte-identity — for {@link MultiPartyMode#NONE} the preimage MUST be
+ * byte-identical to the v3.0.7 single-party preimage.
  */
 class HashComputerMultiPartyTest {
 
@@ -43,9 +43,9 @@ class HashComputerMultiPartyTest {
 
     /**
      * D43.5 BYTE-IDENTITY: {@link MultiPartyMode#NONE} via the multi-party API MUST produce
-     * byte-identical preimage to the v3.0.7 single-party {@link HashComputer#preimage}. This
-     * is the load-bearing assertion that lets every existing single-signed event continue to
-     * verify byte-identical post-D49.
+     * byte-identical preimage to the v3.0.7 single-party {@link HashComputer#preimage}. This is the
+     * load-bearing assertion that lets every existing single-signed event continue to verify
+     * byte-identical post-D49.
      */
     @Test
     void multiPartyNoneIsByteIdenticalToLegacyPreimage() {
@@ -60,15 +60,7 @@ class HashComputerMultiPartyTest {
         byte[] legacy = HashComputer.preimage(parent, hlc, schema, pkfp, payload, ia);
         byte[] mp =
                 HashComputer.preimageMultiParty(
-                        parent,
-                        hlc,
-                        schema,
-                        pkfp,
-                        MultiPartyMode.NONE,
-                        List.of(),
-                        0,
-                        payload,
-                        ia);
+                        parent, hlc, schema, pkfp, MultiPartyMode.NONE, List.of(), 0, payload, ia);
 
         assertArrayEquals(
                 legacy,
@@ -77,15 +69,7 @@ class HashComputerMultiPartyTest {
         assertEquals(
                 HashComputer.computeHash(parent, hlc, schema, pkfp, payload, ia),
                 HashComputer.computeHashMultiParty(
-                        parent,
-                        hlc,
-                        schema,
-                        pkfp,
-                        MultiPartyMode.NONE,
-                        List.of(),
-                        0,
-                        payload,
-                        ia),
+                        parent, hlc, schema, pkfp, MultiPartyMode.NONE, List.of(), 0, payload, ia),
                 "computeHashMultiParty(NONE,...) MUST equal computeHash(...)");
     }
 
@@ -122,10 +106,17 @@ class HashComputerMultiPartyTest {
         //   [177,181) payload_byte_len (1)
         //   [181,182) payload "x"
         int expectedLen =
-                32 + 8 + 32 + 32 // base
-                        + 1 + 4 + 64 // multi-party block
-                        + 4 + 0 // intended_after
-                        + 4 + 1; // payload
+                32
+                        + 8
+                        + 32
+                        + 32 // base
+                        + 1
+                        + 4
+                        + 64 // multi-party block
+                        + 4
+                        + 0 // intended_after
+                        + 4
+                        + 1; // payload
         assertEquals(182, expectedLen, "len math sanity");
         assertEquals(expectedLen, mp.length);
 
@@ -173,8 +164,13 @@ class HashComputerMultiPartyTest {
                         List.of());
 
         int expectedLen =
-                32 + 8 + 32 + 32 // base
-                        + 1 + 4 + 128 // multi-party block (4 additional × 32)
+                32
+                        + 8
+                        + 32
+                        + 32 // base
+                        + 1
+                        + 4
+                        + 128 // multi-party block (4 additional × 32)
                         + 4 // threshold_required
                         + 4 // intended_after_byte_len (0)
                         + 4; // payload_byte_len (0)

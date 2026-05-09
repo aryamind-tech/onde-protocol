@@ -43,18 +43,9 @@ class MultiPartyEventCodecTest {
         byte[] sig = "primary-sig-bytes".getBytes();
         byte[] payload = "x".getBytes();
         EventHash hash =
-                HashComputer.computeHash(
-                        EventHash.GENESIS, 1L, schema, pkfp, payload, List.of());
+                HashComputer.computeHash(EventHash.GENESIS, 1L, schema, pkfp, payload, List.of());
         OndeEvent ev =
-                new OndeEvent(
-                        hash,
-                        EventHash.GENESIS,
-                        1L,
-                        schema,
-                        pkfp,
-                        payload,
-                        sig,
-                        List.of());
+                new OndeEvent(hash, EventHash.GENESIS, 1L, schema, pkfp, payload, sig, List.of());
         byte[] legacy = OndeEventCodec.encode(ev);
         OndeEvent decoded = OndeEventCodec.decode(legacy);
         assertEquals(ev, decoded);
@@ -166,11 +157,9 @@ class MultiPartyEventCodecTest {
         byte[] sig = "x".getBytes();
         byte[] payload = "x".getBytes();
         EventHash hash =
-                HashComputer.computeHash(
-                        EventHash.GENESIS, 1L, schema, pkfp, payload, List.of());
+                HashComputer.computeHash(EventHash.GENESIS, 1L, schema, pkfp, payload, List.of());
         OndeEvent ev =
-                new OndeEvent(
-                        hash, EventHash.GENESIS, 1L, schema, pkfp, payload, sig, List.of());
+                new OndeEvent(hash, EventHash.GENESIS, 1L, schema, pkfp, payload, sig, List.of());
         assertThrows(IllegalArgumentException.class, () -> MultiPartyEventCodec.encode(ev));
     }
 }

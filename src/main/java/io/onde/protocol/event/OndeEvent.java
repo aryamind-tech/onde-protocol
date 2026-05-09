@@ -45,17 +45,16 @@ import java.util.Set;
  *   <li>{@link MultiPartyMode#NONE} — single-party event (the v3.0.7 default). The preimage is the
  *       v3.0.7 §3.3 byte layout with NO multi-party block. {@link #additionalSigners()} is empty,
  *       {@link #signatures()} is a singleton list containing {@link #producerSignature()}, and
- *       {@link #thresholdRequired()} is {@code 0}. **D43.5 byte-identity preserved end-to-end:**
- *       a single-party event constructed via the legacy 8-arg constructor produces identical
- *       preimage bytes, identical hash, identical encoded form to a v3.0.7 event with the same
- *       inputs.
- *   <li>{@link MultiPartyMode#REQUIRED_ALL} — every signer in {@code [primary] ∪
- *       additionalSigners} MUST contribute a valid signature. {@link #signatures()} is parallel to
- *       that ordered signer list (size {@code 1 + additionalSigners.size()}).
+ *       {@link #thresholdRequired()} is {@code 0}. **D43.5 byte-identity preserved end-to-end:** a
+ *       single-party event constructed via the legacy 8-arg constructor produces identical preimage
+ *       bytes, identical hash, identical encoded form to a v3.0.7 event with the same inputs.
+ *   <li>{@link MultiPartyMode#REQUIRED_ALL} — every signer in {@code [primary] ∪ additionalSigners}
+ *       MUST contribute a valid signature. {@link #signatures()} is parallel to that ordered signer
+ *       list (size {@code 1 + additionalSigners.size()}).
  *   <li>{@link MultiPartyMode#THRESHOLD} — at least {@link #thresholdRequired()} signatures from
  *       the signer set must validate; {@link #signatures()} carries those present, in the same
- *       canonical order as the signer set (entries for non-signing members are absent — the list
- *       is the actual signing subset).
+ *       canonical order as the signer set (entries for non-signing members are absent — the list is
+ *       the actual signing subset).
  * </ul>
  *
  * <p>Implemented as a Java {@code record} with a compact constructor that defensively copies all
@@ -224,8 +223,7 @@ public record OndeEvent(
                                     + "]; got "
                                     + thresholdRequired);
                 }
-                if (signatures.size() < thresholdRequired
-                        || signatures.size() > totalSigners) {
+                if (signatures.size() < thresholdRequired || signatures.size() > totalSigners) {
                     throw new IllegalArgumentException(
                             "THRESHOLD signatures count must be in [thresholdRequired ("
                                     + thresholdRequired
@@ -256,10 +254,10 @@ public record OndeEvent(
     }
 
     /**
-     * Single-party (legacy) constructor. Equivalent to passing {@link MultiPartyMode#NONE},
-     * an empty {@link #additionalSigners()}, {@code [producerSignature]} as {@link
-     * #signatures()}, and {@code 0} as {@link #thresholdRequired()}. Preserves D43.5
-     * byte-identity for every legacy call site.
+     * Single-party (legacy) constructor. Equivalent to passing {@link MultiPartyMode#NONE}, an
+     * empty {@link #additionalSigners()}, {@code [producerSignature]} as {@link #signatures()}, and
+     * {@code 0} as {@link #thresholdRequired()}. Preserves D43.5 byte-identity for every legacy
+     * call site.
      */
     public OndeEvent(
             EventHash hash,
@@ -296,8 +294,7 @@ public record OndeEvent(
         return Collections.unmodifiableList(out);
     }
 
-    private static void rejectDuplicateSigners(
-            byte[] primary, List<byte[]> additional) {
+    private static void rejectDuplicateSigners(byte[] primary, List<byte[]> additional) {
         Set<String> seen = new HashSet<>();
         seen.add(hex(primary));
         for (byte[] s : additional) {
