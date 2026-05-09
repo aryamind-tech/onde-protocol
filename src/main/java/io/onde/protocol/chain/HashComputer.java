@@ -16,6 +16,7 @@
 package io.onde.protocol.chain;
 
 import io.onde.protocol.event.EventHash;
+import io.onde.protocol.event.MultiPartyMode;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -159,6 +160,189 @@ public final class HashComputer {
             dos.write(payload);
         } catch (IOException e) {
             // ByteArrayOutputStream never throws — but the API forces us to handle it.
+            throw new UncheckedIOException("preimage assembly failed", e);
+        }
+        return baos.toByteArray();
+    }
+
+    /**
+     * Compute the SHA-256 of the canonical preimage for a multi-party event (D49.3).
+     *
+     * <p>For {@link MultiPartyMode#NONE} this is byte-identical to {@link #computeHash(EventHash,
+     * long, byte[], byte[], byte[], List)} — D43.5 byte-identity preserved.
+     */
+    public static EventHash computeHashMultiParty(
+            EventHash parentHash,
+            long hlc,
+            byte[] schemaHash,
+            byte[] producerKeyFingerprint,
+            MultiPartyMode mode,
+            List<byte[]> additionalSigners,
+            int thresholdRequired,
+            byte[] payload,
+            List<EventHash> intendedAfter) {
+        return new EventHash(
+                newSha256()
+                        .digest(
+                                preimageMultiParty(
+                                        parentHash,
+                                        hlc,
+                                        schemaHash,
+                                        producerKeyFingerprint,
+                                        mode,
+                                        additionalSigners,
+                                        thresholdRequired,
+                                        payload,
+                                        intendedAfter)));
+    }
+
+    /**
+     * Materialise the canonical preimage bytes for a multi-party event (D49.3).
+     *
+     * <p>Layout (D49.3):
+     *
+     * <pre>
+     *   parent_hash (32)
+     *   hlc (8 BE)
+     *   schema_hash (32)
+     *   producer_key_fingerprint (32)
+     *   IF mode != NONE:
+     *      multi_party_indicator (1 byte: 0x01 / 0x02)
+     *      additional_signers_count (4 BE int)
+     *      additional_signers[0..N-1] (N × 32)
+     *      IF mode == THRESHOLD:
+     *         threshold_required (4 BE int)
+     *   intended_after_byte_len (4 BE)
+     *   intended_after (N × 32)
+     *   payload_length (4 BE)
+     *   payload (payload_length bytes)
+     * </pre>
+     *
+     * <p>For {@link MultiPartyMode#NONE} the preimage is byte-identical to {@link
+     * #preimage(EventHash, long, byte[], byte[], byte[], List)} — D43.5 byte-identity preserved.
+     * The multi-party block is omitted entirely (NOT a single zero byte) to keep legacy
+     * single-party events bit-for-bit identical to v3.0.7.
+     */
+    public static byte[] preimageMultiParty(
+            EventHash parentHash,
+            long hlc,
+            byte[] schemaHash,
+            byte[] producerKeyFingerprint,
+            MultiPartyMode mode,
+            List<byte[]> additionalSigners,
+            int thresholdRequired,
+            byte[] payload,
+            List<EventHash> intendedAfter) {
+        Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(additionalSigners, "additionalSigners");
+        if (mode == MultiPartyMode.NONE) {
+            // D43.5 byte-identity: legacy preimage exactly.
+            if (!additionalSigners.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "MultiPartyMode.NONE requires empty additionalSigners; got "
+                                + additionalSigners.size());
+            }
+            if (thresholdRequired != 0) {
+                throw new IllegalArgumentException(
+                        "MultiPartyMode.NONE requires thresholdRequired = 0; got "
+                                + thresholdRequired);
+            }
+            return preimage(
+                    parentHash,
+                    hlc,
+                    schemaHash,
+                    producerKeyFingerprint,
+                    payload,
+                    intendedAfter);
+        }
+        Objects.requireNonNull(parentHash, "parentHash");
+        Objects.requireNonNull(schemaHash, "schemaHash");
+        Objects.requireNonNull(producerKeyFingerprint, "producerKeyFingerprint");
+        Objects.requireNonNull(payload, "payload");
+        Objects.requireNonNull(intendedAfter, "intendedAfter");
+        if (schemaHash.length != EventHash.LENGTH) {
+            throw new IllegalArgumentException(
+                    "schemaHash must be " + EventHash.LENGTH + " bytes, got " + schemaHash.length);
+        }
+        if (producerKeyFingerprint.length != PRODUCER_KEY_FINGERPRINT_LENGTH) {
+            throw new IllegalArgumentException(
+                    "producerKeyFingerprint must be "
+                            + PRODUCER_KEY_FINGERPRINT_LENGTH
+                            + " bytes, got "
+                            + producerKeyFingerprint.length);
+        }
+        if (additionalSigners.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "multi-party event requires at least one additional signer; got 0");
+        }
+        for (byte[] s : additionalSigners) {
+            Objects.requireNonNull(s, "additionalSigners entry");
+            if (s.length != PRODUCER_KEY_FINGERPRINT_LENGTH) {
+                throw new IllegalArgumentException(
+                        "additionalSigners entry must be "
+                                + PRODUCER_KEY_FINGERPRINT_LENGTH
+                                + " bytes, got "
+                                + s.length);
+            }
+        }
+        int totalSigners = 1 + additionalSigners.size();
+        if (mode == MultiPartyMode.THRESHOLD) {
+            if (thresholdRequired < 1 || thresholdRequired > totalSigners) {
+                throw new IllegalArgumentException(
+                        "THRESHOLD thresholdRequired must be in [1, "
+                                + totalSigners
+                                + "]; got "
+                                + thresholdRequired);
+            }
+        } else {
+            if (thresholdRequired != 0) {
+                throw new IllegalArgumentException(
+                        "REQUIRED_ALL requires thresholdRequired = 0; got " + thresholdRequired);
+            }
+        }
+        long intendedBytesLong = (long) intendedAfter.size() * EventHash.LENGTH;
+        if (intendedBytesLong > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "intendedAfter list too large: " + intendedAfter.size());
+        }
+        int intendedBytes = (int) intendedBytesLong;
+        int additionalBytes = additionalSigners.size() * PRODUCER_KEY_FINGERPRINT_LENGTH;
+        int multiPartyBlock =
+                1 // indicator
+                        + INT_BYTES // additional_signers_count
+                        + additionalBytes
+                        + (mode == MultiPartyMode.THRESHOLD ? INT_BYTES : 0);
+        int total =
+                EventHash.LENGTH
+                        + LONG_BYTES
+                        + EventHash.LENGTH
+                        + PRODUCER_KEY_FINGERPRINT_LENGTH
+                        + multiPartyBlock
+                        + INT_BYTES
+                        + intendedBytes
+                        + INT_BYTES
+                        + payload.length;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(total);
+        try (DataOutputStream dos = new DataOutputStream(baos)) {
+            dos.write(parentHash.toByteArray());
+            dos.writeLong(hlc);
+            dos.write(schemaHash);
+            dos.write(producerKeyFingerprint);
+            dos.writeByte(mode.indicator() & 0xff);
+            dos.writeInt(additionalSigners.size());
+            for (byte[] s : additionalSigners) {
+                dos.write(s);
+            }
+            if (mode == MultiPartyMode.THRESHOLD) {
+                dos.writeInt(thresholdRequired);
+            }
+            dos.writeInt(intendedBytes);
+            for (EventHash h : intendedAfter) {
+                dos.write(h.toByteArray());
+            }
+            dos.writeInt(payload.length);
+            dos.write(payload);
+        } catch (IOException e) {
             throw new UncheckedIOException("preimage assembly failed", e);
         }
         return baos.toByteArray();
