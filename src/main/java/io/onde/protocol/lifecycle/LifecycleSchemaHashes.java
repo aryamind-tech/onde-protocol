@@ -18,6 +18,9 @@ package io.onde.protocol.lifecycle;
 import com.google.protobuf.Descriptors.Descriptor;
 import io.onde.protocol.lifecycle.proto.AggregationPartial;
 import io.onde.protocol.lifecycle.proto.IndexEntry;
+import io.onde.protocol.lifecycle.proto.NodeCertRotated;
+import io.onde.protocol.lifecycle.proto.NodeTrustEstablished;
+import io.onde.protocol.lifecycle.proto.NodeTrustRevoked;
 import io.onde.protocol.lifecycle.proto.SegmentRotation;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -46,6 +49,18 @@ public final class LifecycleSchemaHashes {
 
     /** Schema hash for {@link IndexEntry}. D45.3 lifecycle event (prompt 09.09). */
     public static final byte[] INDEX_ENTRY = computeForMessage(IndexEntry.getDescriptor());
+
+    /** Schema hash for {@link NodeTrustEstablished}. D46.3 lifecycle event (prompt 09.10). */
+    public static final byte[] NODE_TRUST_ESTABLISHED =
+            computeForMessage(NodeTrustEstablished.getDescriptor());
+
+    /** Schema hash for {@link NodeCertRotated}. D46.3 lifecycle event (prompt 09.10). */
+    public static final byte[] NODE_CERT_ROTATED =
+            computeForMessage(NodeCertRotated.getDescriptor());
+
+    /** Schema hash for {@link NodeTrustRevoked}. D46.3 lifecycle event (prompt 09.10). */
+    public static final byte[] NODE_TRUST_REVOKED =
+            computeForMessage(NodeTrustRevoked.getDescriptor());
 
     private LifecycleSchemaHashes() {}
 

@@ -35,13 +35,16 @@ option java_outer_classname = "LifecycleEventProto";
 // .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
 message LifecycleEvent {
     oneof event {
-        ProducerSuspended      suspended            = 1;
-        ProducerResumed        resumed              = 2;
-        ProducerDecommissioned decommissioned       = 3;
-        ProducerTransferred    transferred          = 4;
-        SegmentRotation        segment_rotation     = 5;  // added in 0.2.0 (D43 / 09.06.5)
-        AggregationPartial     aggregation_partial  = 6;  // added in 0.2.0 (D44.5 / 09.08)
-        IndexEntry             index_entry          = 7;  // added in 0.2.0 (D45.3 / 09.09)
+        ProducerSuspended      suspended              = 1;
+        ProducerResumed        resumed                = 2;
+        ProducerDecommissioned decommissioned         = 3;
+        ProducerTransferred    transferred            = 4;
+        SegmentRotation        segment_rotation       = 5;   // added in 0.2.0 (D43 / 09.06.5)
+        AggregationPartial     aggregation_partial    = 6;   // added in 0.2.0 (D44.5 / 09.08)
+        IndexEntry             index_entry            = 7;   // added in 0.2.0 (D45.3 / 09.09)
+        NodeTrustEstablished   node_trust_established = 9;   // added in 0.2.0 (D46.3 / 09.10)
+        NodeCertRotated        node_cert_rotated      = 10;  // added in 0.2.0 (D46.3 / 09.10)
+        NodeTrustRevoked       node_trust_revoked     = 11;  // added in 0.2.0 (D46.3 / 09.10)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -193,5 +196,81 @@ message AggregationPartial {
     bytes  received_hash         = 2;  // 32 bytes — chain hash of the just-received input
     repeated bytes waiting_for   = 3;  // remaining input identifiers / correlation tokens
     bytes  partial_state         = 4;  // opaque application state; framework-uninterpreted
+    reserved 100 to 127;
+}
+
+// Node-trust establishment event (D46.3, prompt 09.10). Emitted by Onde Store
+// onto the reserved node-trust/{cluster_id} chain when a peer node is first
+// trusted (per the configured TrustEstablishmentPolicy — TOFC by default in
+// v0.1.0). The chain itself is built like any other Onde chain: each event
+// carries the standard envelope (parent_hash, hlc, schema_hash, producer-key
+// fingerprint, ECDSA signature) and is signed by the local node's signing
+// key.
+//
+// node_id: peer node's logical identity (matches OndeNodeServerConfig.nodeId).
+// cert_hash: SHA-256 of the peer's X.509 certificate DER bytes; primary
+//   identity discriminator inside the trust store.
+// cert_der: the full DER-encoded X.509 cert bytes; lets restart-rebuild
+//   reconstruct the trust store without out-of-band cert distribution.
+// established_hlc: HLC at the moment trust was established.
+// established_via: free-form name of the policy implementation that approved
+//   the peer (e.g. "TrustOnFirstConnectPolicy"); aids audit.
+//
+// Added in onde-protocol 0.2.0 per D46.3 / prompt 09.10.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message NodeTrustEstablished {
+    string node_id          = 1;
+    bytes  cert_hash        = 2;  // 32 bytes — SHA-256 of peer's cert DER
+    bytes  cert_der         = 3;  // peer's full X.509 cert (DER)
+    int64  established_hlc  = 4;  // HLC at trust establishment
+    string established_via  = 5;  // policy implementation name
+    reserved 100 to 127;
+}
+
+// Node certificate rotation event (D46.5, prompt 09.10). Emitted onto the
+// node-trust chain when an operator runs `onde rotate-node-key` on a node.
+// References both old and new cert hashes plus an absolute HLC at which
+// the old cert is to be retired (operator-configurable; default 7 days from
+// rotation). Peers replicating the event update their trust store to accept
+// the new cert immediately and continue accepting the old cert until
+// old_cert_retire_hlc.
+//
+// After old_cert_retire_hlc passes, any node may emit a follow-up
+// NodeTrustRevoked(reason="rotation_complete") for the old cert hash.
+//
+// Added in onde-protocol 0.2.0 per D46.5 / prompt 09.10.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message NodeCertRotated {
+    string node_id              = 1;
+    bytes  old_cert_hash        = 2;  // 32 bytes — SHA-256 of previous cert DER
+    bytes  new_cert_hash        = 3;  // 32 bytes — SHA-256 of replacement cert DER
+    bytes  new_cert_der         = 4;  // replacement cert (DER)
+    int64  rotated_hlc          = 5;  // HLC of rotation
+    int64  old_cert_retire_hlc  = 6;  // HLC after which old cert is no longer valid
+    reserved 100 to 127;
+}
+
+// Node-trust revocation event (D46.6, D46.7, prompt 09.10). Emitted onto the
+// node-trust chain when:
+// (a) An operator runs `onde trust revoke-node` (reason="compromise")
+// (b) A cert rotation TTL expires (reason="rotation_complete")
+// (c) A peer cert presented at handshake time is past notAfter
+//     (reason="expired") — auto-revoke per D46.6
+// (d) A node is decommissioned (reason="decommission")
+//
+// reason is free-form to allow custom operational reasons but the four
+// canonical values above are recognised by NodeTrustStore for audit
+// surfacing.
+//
+// Added in onde-protocol 0.2.0 per D46.7 / prompt 09.10.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message NodeTrustRevoked {
+    string node_id     = 1;
+    bytes  cert_hash   = 2;  // 32 bytes — SHA-256 of revoked cert DER
+    string reason      = 3;  // "compromise" | "decommission" | "rotation_complete" | "expired"
+    int64  revoked_hlc = 4;  // HLC of revocation
     reserved 100 to 127;
 }
