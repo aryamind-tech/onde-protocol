@@ -16,6 +16,7 @@
 package io.onde.protocol.lifecycle;
 
 import com.google.protobuf.Descriptors.Descriptor;
+import io.onde.protocol.lifecycle.proto.AggregationPartial;
 import io.onde.protocol.lifecycle.proto.SegmentRotation;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,6 +38,10 @@ public final class LifecycleSchemaHashes {
     /** Schema hash for {@link SegmentRotation}. D43 lifecycle event. */
     public static final byte[] SEGMENT_ROTATION =
             computeForMessage(SegmentRotation.getDescriptor());
+
+    /** Schema hash for {@link AggregationPartial}. D44.5 lifecycle event (prompt 09.08). */
+    public static final byte[] AGGREGATION_PARTIAL =
+            computeForMessage(AggregationPartial.getDescriptor());
 
     private LifecycleSchemaHashes() {}
 

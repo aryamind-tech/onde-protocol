@@ -35,11 +35,12 @@ option java_outer_classname = "LifecycleEventProto";
 // .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
 message LifecycleEvent {
     oneof event {
-        ProducerSuspended      suspended         = 1;
-        ProducerResumed        resumed           = 2;
-        ProducerDecommissioned decommissioned    = 3;
-        ProducerTransferred    transferred       = 4;
-        SegmentRotation        segment_rotation  = 5;  // added in 0.2.0 (D43 / 09.06.5)
+        ProducerSuspended      suspended            = 1;
+        ProducerResumed        resumed              = 2;
+        ProducerDecommissioned decommissioned       = 3;
+        ProducerTransferred    transferred          = 4;
+        SegmentRotation        segment_rotation     = 5;  // added in 0.2.0 (D43 / 09.06.5)
+        AggregationPartial     aggregation_partial  = 6;  // added in 0.2.0 (D44.5 / 09.08)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -128,4 +129,36 @@ enum RotationTrigger {
     SIZE_BASED                   = 2;  // segmentMaxBytes exceeded
     MANUAL                       = 3;  // operator-initiated via CLI
     PRODUCER_STOP                = 4;  // producer shutdown sealed the segment
+}
+
+// Aggregation partial-input event (D44.5, prompt 09.08). Emitted by an
+// @OndeAggregationProducer-annotated method on every input event received,
+// so that aggregator restart can deterministically reconstruct in-progress
+// joins from the producer's own log alone (no external state store needed).
+//
+// aggregation_id is a stable identifier for the join group (typically
+// derived from the @OndeAggregationProducer.correlationKey value, e.g.
+// the orderId for a per-order join). received_hash is the chain hash of
+// the input event that just arrived. waiting_for is the set of input-log
+// names (or per-input correlation tokens) the join still needs before the
+// developer's method can be invoked. partial_state is an opaque bag
+// for application-specific intermediate state — the framework does not
+// interpret it; recovery code reads it back verbatim.
+//
+// On producer restart the framework replays its own log, extracts every
+// AggregationPartial event, reconstructs the join state, replays the
+// upstream input logs from the recorded predecessor positions
+// (waiting_for entries' chain heads), and resumes. The exactly-once
+// guarantee is enforced by DeduplicationIndex (D44.4) on the OUTPUT
+// write; AggregationPartial is purely state-recovery scaffolding.
+//
+// Added in onde-protocol 0.2.0 per D44.5 / prompt 09.08.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message AggregationPartial {
+    string aggregation_id        = 1;  // join correlation id (e.g. orderId)
+    bytes  received_hash         = 2;  // 32 bytes — chain hash of the just-received input
+    repeated bytes waiting_for   = 3;  // remaining input identifiers / correlation tokens
+    bytes  partial_state         = 4;  // opaque application state; framework-uninterpreted
+    reserved 100 to 127;
 }
