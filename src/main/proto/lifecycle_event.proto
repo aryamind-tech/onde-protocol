@@ -45,6 +45,8 @@ message LifecycleEvent {
         NodeTrustEstablished   node_trust_established = 9;   // added in 0.2.0 (D46.3 / 09.10)
         NodeCertRotated        node_cert_rotated      = 10;  // added in 0.2.0 (D46.3 / 09.10)
         NodeTrustRevoked       node_trust_revoked     = 11;  // added in 0.2.0 (D46.3 / 09.10)
+        ProducerRegistered     producer_registered    = 12;  // added in 0.2.0 (D47 / 09.11)
+        ConsumerError          consumer_error         = 13;  // added in 0.2.0 (D47.2 / 09.11)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -272,5 +274,57 @@ message NodeTrustRevoked {
     bytes  cert_hash   = 2;  // 32 bytes — SHA-256 of revoked cert DER
     string reason      = 3;  // "compromise" | "decommission" | "rotation_complete" | "expired"
     int64  revoked_hlc = 4;  // HLC of revocation
+    reserved 100 to 127;
+}
+
+// Producer-registered event (D47 / 09.11). Emitted by OndeRuntime once the
+// first @OndeProducer call lands for a given producerId — provides an
+// audit anchor "when this producer started writing". hlc is the HLC at
+// registration; producer_key_fingerprint is a 32-byte SHA-256 of the
+// producer's DER public key (matches the chain envelope's
+// producer_key_fingerprint field).
+//
+// Optional metadata captures application-supplied tags (host, version,
+// commit hash) — free-form key/value pairs, not interpreted by the
+// framework.
+//
+// Added in onde-protocol 0.2.0 per D47 / prompt 09.11.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ProducerRegistered {
+    string producer_id              = 1;
+    bytes  producer_key_fingerprint = 2;  // 32 bytes — SHA-256 of producer DER public key
+    int64  registered_hlc           = 3;  // HLC at registration
+    map<string, string> metadata    = 4;  // free-form application tags
+    reserved 100 to 127;
+}
+
+// Consumer-error event (D47.2 / 09.11). Emitted by ConsumerDispatcher's
+// error reporter when the developer's @OndeConsumer method throws an
+// uncaught exception. Operators replay the consumer chain to reconstruct
+// failure history without consulting application logs.
+//
+// failing_event_hash is the 32-byte chain hash of the event the consumer
+// was processing when the exception fired.
+// exception_class is the FQCN of the thrown exception (Throwable subclass).
+// exception_message is the exception's message text (may be empty).
+// failed_at_hlc is the HLC observed at the failure moment.
+//
+// The dispatcher itself is responsible for emitting this event; v0.1.0
+// emission is via OndeAnnotationRegistrar's withErrorReporter wiring, which
+// records to OndeMetrics by default. Wiring this event onto the lifecycle
+// chain is application-controlled in v0.1.0 — applications hand a callback
+// that builds + signs the ConsumerError event and persists it via the
+// usual OndeRuntime.invokeProducer entry point.
+//
+// Added in onde-protocol 0.2.0 per D47.2 / prompt 09.11.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ConsumerError {
+    string consumer_id        = 1;
+    bytes  failing_event_hash = 2;  // 32 bytes — hash of event being processed at failure
+    string exception_class    = 3;  // FQCN of the thrown exception
+    string exception_message  = 4;  // exception message text (may be empty)
+    int64  failed_at_hlc      = 5;  // HLC at the failure moment
     reserved 100 to 127;
 }
