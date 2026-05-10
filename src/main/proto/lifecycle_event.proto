@@ -47,6 +47,7 @@ message LifecycleEvent {
         NodeTrustRevoked       node_trust_revoked     = 11;  // added in 0.2.0 (D46.3 / 09.10)
         ProducerRegistered     producer_registered    = 12;  // added in 0.2.0 (D47 / 09.11)
         ConsumerError          consumer_error         = 13;  // added in 0.2.0 (D47.2 / 09.11)
+        ExternalTimeAnchor     external_time_anchor   = 14;  // added in 0.2.0 (D50.1 / 09.14)
     }
     bytes counter_signature = 8;  // optional — ops-team co-sign over the OndeEvent preimage
     reserved 100 to 127;
@@ -326,5 +327,35 @@ message ConsumerError {
     string exception_class    = 3;  // FQCN of the thrown exception
     string exception_message  = 4;  // exception message text (may be empty)
     int64  failed_at_hlc      = 5;  // HLC at the failure moment
+    reserved 100 to 127;
+}
+
+// External time anchor (D50.1, prompt 09.14). Records an externally-issued
+// RFC 3161 trusted timestamp anchored to a specific chain-head hash. Emitted
+// as ordinary chain leaves by Witness or Store on the producer's normal
+// chain (NOT on a separate sidechain) on a configured cadence (default 1
+// hour; see D50.3).
+//
+// anchored_chain_hash: 32-byte SHA-256 of the chain head at anchor time. The
+//   RFC 3161 token's messageImprint MUST equal this value byte-for-byte.
+// rfc3161_token: DER-encoded TimeStampToken (RFC 3161 §2.4.2). The verifier
+//   parses this with Bouncy Castle's TimeStampToken API and validates the
+//   TSA signature against the configured TSA trust roots (D50.5).
+// tsa_identity: human-readable TSA identifier (e.g. "DigiCert SHA-256 RSA4096
+//   TSA"). Free-form; aids operator diagnostics; the cryptographic identity
+//   lives in the token's signerInfo.
+// anchored_hlc: HLC at the moment of anchor emission. The verifier uses this
+//   plus the surrounding leaves' HLC to perform the genTime-vs-HLC sanity
+//   check (D50.4) — genTime MUST fall within [hlc(parent), hlc(next)] under
+//   a configurable skew window (default ±5 minutes).
+//
+// Added in onde-protocol 0.2.0 per D50.1 / prompt 09.14.
+//
+// .owp persisted — DO NOT renumber, DO NOT reuse field numbers.
+message ExternalTimeAnchor {
+    bytes  anchored_chain_hash = 1;  // 32 bytes — SHA-256 chain head at anchor time
+    bytes  rfc3161_token       = 2;  // DER-encoded TimeStampToken
+    string tsa_identity        = 3;  // human-readable TSA identifier
+    int64  anchored_hlc        = 4;  // HLC at anchor time
     reserved 100 to 127;
 }

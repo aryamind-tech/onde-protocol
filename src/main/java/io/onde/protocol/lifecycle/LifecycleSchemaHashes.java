@@ -18,6 +18,7 @@ package io.onde.protocol.lifecycle;
 import com.google.protobuf.Descriptors.Descriptor;
 import io.onde.protocol.lifecycle.proto.AggregationPartial;
 import io.onde.protocol.lifecycle.proto.ConsumerError;
+import io.onde.protocol.lifecycle.proto.ExternalTimeAnchor;
 import io.onde.protocol.lifecycle.proto.IndexEntry;
 import io.onde.protocol.lifecycle.proto.NodeCertRotated;
 import io.onde.protocol.lifecycle.proto.NodeTrustEstablished;
@@ -70,6 +71,10 @@ public final class LifecycleSchemaHashes {
 
     /** Schema hash for {@link ConsumerError}. D47.2 lifecycle event (prompt 09.11). */
     public static final byte[] CONSUMER_ERROR = computeForMessage(ConsumerError.getDescriptor());
+
+    /** Schema hash for {@link ExternalTimeAnchor}. D50.1 lifecycle event (prompt 09.14). */
+    public static final byte[] EXTERNAL_TIME_ANCHOR =
+            computeForMessage(ExternalTimeAnchor.getDescriptor());
 
     private LifecycleSchemaHashes() {}
 
