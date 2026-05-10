@@ -128,6 +128,27 @@ public final class OndeEventCodec {
         return decoded(Objects.requireNonNull(rawRecords, "rawRecords"));
     }
 
+    /**
+     * Smart-dispatch decoder for mixed-mode event streams (D49). Inspects byte 104 of the encoded
+     * record — single-party records have {@code 0x00} at that offset (the high byte of {@code
+     * intended_after_byte_len}, always 0 because {@code MAX_INTENDED_AFTER_SIZE} caps the value at
+     * {@code 4096 < 256 << 24}); multi-party records have {@code 0x01} or {@code 0x02} (the {@code
+     * multi_party_indicator}). Dispatches to {@link #decode(byte[])} or {@link
+     * MultiPartyEventCodec#decode(byte[])} as appropriate.
+     */
+    public static OndeEvent decodeAuto(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        // Peek at byte 104 to distinguish single-party (intended_after high byte, always 0x00)
+        // vs multi-party (indicator byte 0x01 or 0x02). See the §3.3 / D49.3 layouts.
+        if (bytes.length > 104) {
+            byte b = bytes[104];
+            if (b == 0x01 || b == 0x02) {
+                return MultiPartyEventCodec.decode(bytes);
+            }
+        }
+        return decode(bytes);
+    }
+
     private static Iterator<OndeEvent> decoded(Iterator<byte[]> raw) {
         return new Iterator<OndeEvent>() {
             @Override
@@ -137,7 +158,7 @@ public final class OndeEventCodec {
 
             @Override
             public OndeEvent next() {
-                return decode(raw.next());
+                return decodeAuto(raw.next());
             }
         };
     }
