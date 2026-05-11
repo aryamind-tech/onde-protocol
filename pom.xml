@@ -58,15 +58,18 @@
         <url>https://github.com/aryamind-tech/onde-protocol/issues</url>
     </issueManagement>
 
+    <!--
+        Sonatype Central Portal as of 2025-06-30 (legacy OSSRH sunset).
+        Snapshots go to the Central snapshot repo via `mvn deploy` (id
+        matches a <server> entry in CI settings.xml). Releases are
+        uploaded by central-publishing-maven-plugin (release profile)
+        directly to the Portal API — no <repository> entry needed.
+    -->
     <distributionManagement>
         <snapshotRepository>
-            <id>ossrh</id>
-            <url>https://s01.oss.sonatype.org/content/repositories/snapshots</url>
+            <id>central</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
         </snapshotRepository>
-        <repository>
-            <id>ossrh</id>
-            <url>https://s01.oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-        </repository>
     </distributionManagement>
 
     <properties>
@@ -109,7 +112,7 @@
         <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
         <maven-javadoc-plugin.version>3.6.3</maven-javadoc-plugin.version>
         <maven-gpg-plugin.version>3.2.4</maven-gpg-plugin.version>
-        <nexus-staging-maven-plugin.version>1.7.0</nexus-staging-maven-plugin.version>
+        <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
     </properties>
 
     <dependencies>
@@ -287,15 +290,17 @@
     <profiles>
         <!--
           Activated by `mvn -Prelease deploy`. Produces sources + javadoc
-          + GPG-signed artefacts and stages them to Sonatype OSSRH for
-          manual promotion. Dormant unless the GitHub Actions release
-          workflow runs on a v* tag push (no tags pushed at 07.01 — the
-          first publication is gated on the week 9 validation exercises).
+          + GPG-signed artefacts and uploads them to the Sonatype Central
+          Portal via central-publishing-maven-plugin (replaced
+          nexus-staging-maven-plugin after OSSRH sunset on 2025-06-30).
+          Dormant unless the GitHub Actions release / Maven Central
+          deploy workflow fires; the first publication is gated on the
+          Stage C validation exercises.
 
-          autoReleaseAfterClose=false on the staging plugin keeps every
-          release behind a manual click on the Sonatype web UI for the
-          first several releases, so an accidental tag cannot publish
-          permanent artefacts to Maven Central.
+          autoPublish=false on the central-publishing plugin keeps every
+          release behind a manual Publish click in the Central Portal
+          UI, so an accidental trigger cannot publish permanent
+          artefacts to Maven Central.
         -->
         <!--
           Activated by `mvn -P jmh test` (or `mvn -P jmh compile` to just
@@ -479,14 +484,21 @@
                         </executions>
                     </plugin>
                     <plugin>
-                        <groupId>org.sonatype.plugins</groupId>
-                        <artifactId>nexus-staging-maven-plugin</artifactId>
-                        <version>${nexus-staging-maven-plugin.version}</version>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>${central-publishing-maven-plugin.version}</version>
                         <extensions>true</extensions>
                         <configuration>
-                            <serverId>ossrh</serverId>
-                            <nexusUrl>https://s01.oss.sonatype.org/</nexusUrl>
-                            <autoReleaseAfterClose>false</autoReleaseAfterClose>
+                            <publishingServerId>central</publishingServerId>
+                            <!--
+                                autoPublish=false uploads to Central
+                                staging in VALIDATED state; operator
+                                manually clicks Publish (or Drop) in
+                                the Central Portal UI. Mirrors the
+                                discarded autoReleaseAfterClose=false
+                                semantics from the legacy OSSRH plugin.
+                            -->
+                            <autoPublish>false</autoPublish>
                         </configuration>
                     </plugin>
                 </plugins>
