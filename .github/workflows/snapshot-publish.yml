@@ -31,15 +31,20 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          server-id: github-packages
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
+          # No server-id here: repo-committed settings.xml authenticates
+          # the github-packages id used by -DaltDeploymentRepository below.
 
       - name: Deploy snapshot
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # maven-deploy-plugin 3.1.x uses -DaltDeploymentRepository for both
+        # release and snapshot overrides; the older -DaltSnapshotDeploymentRepository
+        # is silently ignored, which is why prior "successful" runs produced no
+        # upload (only the install step ran, then BUILD SUCCESS — no Uploading
+        # lines in the log). Switching to -DaltDeploymentRepository forces the
+        # actual transfer to maven.pkg.github.com.
         run: |
-          mvn -B -ntp -DskipTests \
-            -DaltSnapshotDeploymentRepository=github-packages::https://maven.pkg.github.com/aryamind-tech/onde-protocol \
+          mvn -B -ntp -s settings.xml -DskipTests \
+            -DaltDeploymentRepository=github-packages::https://maven.pkg.github.com/aryamind-tech/onde-protocol \
             deploy
