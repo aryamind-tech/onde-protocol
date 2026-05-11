@@ -85,6 +85,13 @@
         <bouncycastle.version>1.78.1</bouncycastle.version>
         <junit.version>5.11.3</junit.version>
 
+        <!-- JMH (microbenchmarks). Wired under the `jmh` profile so default
+             `mvn install` does not pull these in or compile the bench
+             sources. See the `jmh` profile and BENCHMARKS.md. -->
+        <jmh.version>1.37</jmh.version>
+        <build-helper-maven-plugin.version>3.6.0</build-helper-maven-plugin.version>
+        <exec-maven-plugin.version>3.5.0</exec-maven-plugin.version>
+
         <!-- Plugin versions. -->
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -290,6 +297,124 @@
           first several releases, so an accidental tag cannot publish
           permanent artefacts to Maven Central.
         -->
+        <!--
+          Activated by `mvn -P jmh test` (or `mvn -P jmh compile` to just
+          verify the bench sources compile without running anything). Adds
+          src/jmh/java as an extra source root, brings in the JMH core +
+          annotation processor, and offers an `exec:java` execution that
+          runs the benchmark suite when invoked explicitly. Default builds
+          (`mvn install`, CI verify) do not touch any of this.
+
+          Per prompt 10.03 the bench numbers are produced by an operator,
+          not by CI on every PR — the regression workflow
+          (.github/workflows/perf-regression.yml) opts in via -P jmh and
+          guards itself with a path-filtered trigger.
+        -->
+        <profile>
+            <id>jmh</id>
+
+            <dependencies>
+                <dependency>
+                    <groupId>org.openjdk.jmh</groupId>
+                    <artifactId>jmh-core</artifactId>
+                    <version>${jmh.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>org.openjdk.jmh</groupId>
+                    <artifactId>jmh-generator-annprocess</artifactId>
+                    <version>${jmh.version}</version>
+                    <scope>provided</scope>
+                </dependency>
+            </dependencies>
+
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>${build-helper-maven-plugin.version}</version>
+                        <executions>
+                            <execution>
+                                <id>add-jmh-sources</id>
+                                <phase>generate-sources</phase>
+                                <goals>
+                                    <goal>add-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>${project.basedir}/src/jmh/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <version>${maven-compiler-plugin.version}</version>
+                        <configuration>
+                            <release>${maven.compiler.release}</release>
+                            <encoding>${project.build.sourceEncoding}</encoding>
+                            <annotationProcessorPaths>
+                                <path>
+                                    <groupId>org.openjdk.jmh</groupId>
+                                    <artifactId>jmh-generator-annprocess</artifactId>
+                                    <version>${jmh.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+
+                    <!--
+                      Bench sources live outside the standard tree; skip
+                      the project-wide spotless / checkstyle gates for them
+                      so the bench files don't have to round-trip
+                      google-java-format on every edit. The main and test
+                      trees stay under the existing checks.
+                    -->
+                    <plugin>
+                        <groupId>com.diffplug.spotless</groupId>
+                        <artifactId>spotless-maven-plugin</artifactId>
+                        <version>${spotless-maven-plugin.version}</version>
+                        <configuration>
+                            <skip>true</skip>
+                        </configuration>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <version>${maven-checkstyle-plugin.version}</version>
+                        <configuration>
+                            <skip>true</skip>
+                        </configuration>
+                    </plugin>
+
+                    <!--
+                      Optional: `mvn -P jmh exec:java` runs the JMH suite
+                      end-to-end with JSON output. Operator runs only —
+                      see BENCHMARKS.md for invocation forms.
+                    -->
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>${exec-maven-plugin.version}</version>
+                        <configuration>
+                            <mainClass>org.openjdk.jmh.Main</mainClass>
+                            <classpathScope>test</classpathScope>
+                            <arguments>
+                                <argument>-rf</argument>
+                                <argument>json</argument>
+                                <argument>-rff</argument>
+                                <argument>${project.build.directory}/jmh-result.json</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <profile>
             <id>release</id>
             <build>
