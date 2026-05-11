@@ -45,6 +45,6 @@ jobs:
         # lines in the log). Switching to -DaltDeploymentRepository forces the
         # actual transfer to maven.pkg.github.com.
         run: |
-          mvn -B -s settings.xml -DskipTests -e \
+          mvn -B -ntp -s settings.xml -DskipTests \
             -DaltDeploymentRepository=github-packages::https://maven.pkg.github.com/aryamind-tech/onde-protocol \
             deploy
